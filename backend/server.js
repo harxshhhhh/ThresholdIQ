@@ -30,7 +30,7 @@ const authenticate = async (req,res,next) => {
 const adminOnly=(req,res,next)=>req.user?.role==="ADMIN" ? next() : res.status(403).json({success:false,message:"ADMIN role required"});
 
 app.use("/api", authenticate);
-app.use("/api/devices", adminOnly, require("./routes/deviceRoutes"));
+app.use("/api/devices", (req,res,next) => req.method === "GET" ? next() : adminOnly(req,res,next), require("./routes/deviceRoutes"));
 app.use("/api/sensors", require("./routes/sensorRoutes"));
 app.use("/api/alerts", require("./routes/alertRoutes"));
 
