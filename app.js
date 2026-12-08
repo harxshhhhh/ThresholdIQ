@@ -1167,79 +1167,30 @@ function renderActivity() {
 }
 
 
-// ADD NEW DEVICE
-
-function handleDeviceSubmit(event) {
+// ADD NEW DEVICE USING THE DATABASE API
+async function handleDeviceSubmit(event) {
     event.preventDefault();
-
     const name = $("deviceName").value.trim();
     const type = $("deviceType").value.trim();
     const unit = $("deviceUnit").value.trim();
-
     const min = Number($("deviceMin").value);
     const max = Number($("deviceMax").value);
-
-    if (
-        !name ||
-        !type ||
-        !unit ||
-        !Number.isFinite(min) ||
-        !Number.isFinite(max) ||
-        max <= min
-    ) {
-        toast(
-            "Enter valid device details. Maximum must be greater than minimum.",
-            "error"
-        );
-
+    if (!name || !type || !unit || !Number.isFinite(min) || !Number.isFinite(max) || max <= min) {
+        toast("Enter valid device details. Maximum must be greater than minimum.", "error");
         return;
     }
-
-    if (
-        state.devices.some(
-            d => d.name.toLowerCase() === name.toLowerCase()
-        )
-    ) {
-        toast(
-            "A device with this name already exists.",
-            "error"
-        );
-
-        return;
+    const deviceId = name.toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-|-$/g, "") + "-" + Date.now().toString(36).toUpperCase();
+    try {
+        await registerDevice({ deviceId, name, type, unit, min, max });
+        $("deviceForm").reset();
+        await loadBackendDevices();
+        await loadBackendSensorHistory();
+        renderAll();
+        toast("Device saved to MongoDB.", "success");
+    } catch (error) {
+        toast(error.message || "Could not register device.", "error");
     }
-
-    const device = {
-        id: makeId("dev"),
-        name,
-        type,
-        unit,
-        min,
-        max,
-        value: (min + max) / 2,
-        online: true,
-        lastSeen: Date.now(),
-        history: []
-    };
-
-    recordReading(device, device.value);
-
-    state.devices.push(device);
-
-    logActivity(
-        "Device registered",
-        `${name} was added with limits ${min} to ${max} ${unit}.`
-    );
-
-    $("deviceForm").reset();
-
-    renderAll();
-
-    toast(
-        "Device added successfully.",
-        "success"
-    );
 }
-
 
 // OPEN THRESHOLD EDITOR
 
@@ -1258,57 +1209,29 @@ function openThresholdEditor(id) {
 }
 
 
-// SAVE UPDATED THRESHOLDS
-
-function saveThresholds(event) {
+// SAVE UPDATED THRESHOLDS TO THE DATABASE
+async function saveThresholds(event) {
     event.preventDefault();
-
-    const device = state.devices.find(
-        d => d.id === $("editDeviceId").value
-    );
-
-    if (!device) {
-        return;
-    }
-
+    const device = state.devices.find(d => d.id === $("editDeviceId").value);
+    if (!device) return;
     const min = Number($("editMin").value);
     const max = Number($("editMax").value);
-
-    if (
-        !Number.isFinite(min) ||
-        !Number.isFinite(max) ||
-        max <= min
-    ) {
-        toast(
-            "Maximum threshold must be greater than minimum.",
-            "error"
-        );
-
+    if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min) {
+        toast("Maximum threshold must be greater than minimum.", "error");
         return;
     }
-
-    const old = `${device.min}–${device.max}`;
-
-    device.min = min;
-    device.max = max;
-
-    logActivity(
-        "Threshold updated",
-        `${device.name}: ${old} changed to ${min}–${max} ${device.unit}.`
-    );
-
-    evaluateReading(device, device.value);
-
-    $("thresholdModal").hidden = true;
-
-    renderAll();
-
-    toast(
-        "Thresholds updated.",
-        "success"
-    );
+    try {
+        await updateDeviceThresholds(device.id, min, max);
+        $("thresholdModal").hidden = true;
+        await loadBackendDevices();
+        await loadBackendSensorHistory();
+        await loadBackendAlerts();
+        renderAll();
+        toast("Thresholds updated in MongoDB.", "success");
+    } catch (error) {
+        toast(error.message || "Could not update thresholds.", "error");
+    }
 }
-
 
 // HANDLE DEVICE AND ALERT TABLE ACTIONS
 
@@ -1340,21 +1263,15 @@ async function handleTableClick(event) {
             return;
         }
 
-        state.devices = state.devices.filter(
-            d => d.id !== id
-        );
-
-        logActivity(
-            "Device deleted",
-            `${device.name} was removed.`
-        );
-
-        renderAll();
-
-        toast(
-            "Device deleted.",
-            "success"
-        );
+        try {
+            await deleteDevice(id);
+            await loadBackendDevices();
+            await loadBackendSensorHistory();
+            renderAll();
+            toast("Device deleted from MongoDB.", "success");
+        } catch (error) {
+            toast(error.message || "Could not delete device.", "error");
+        }
     }
 
 
@@ -2158,9 +2075,7 @@ async function loadBackendAlerts() {
 
 
 // INITIALIZE APPLICATION
-
 async function initialize() {
-
     if (!getAuthToken()) { location.replace("login.html"); return; }
     let signedInUser;
     try {
@@ -2174,13 +2089,17 @@ async function initialize() {
         return;
     }
 
-    const operatorOnly = $("operatorSubmit");
+    $("roleGreeting").textContent = currentRole === "admin" ? "Administrator" : "Operator";
+    document.body.dataset.role = currentRole;
+    const roleControl = document.querySelector(".role-control");
+    if (roleControl) roleControl.hidden = true;
     const adminOnlySections = ["devices", "maintenance", "reports", "activity"];
-    if (currentRole !== "admin") {
-        adminOnlySections.forEach(id => { const node = $(id); if (node) node.hidden = true; });
-    } else if (operatorOnly) {
-        operatorOnly.hidden = true;
-    }
+    adminOnlySections.forEach(id => {
+        const node = $(id);
+        if (node) node.hidden = currentRole !== "admin";
+    });
+    const operatorOnly = $("operatorSubmit");
+    if (operatorOnly) operatorOnly.hidden = currentRole === "admin";
 
     const logout = document.createElement("button");
     logout.type = "button";
@@ -2189,34 +2108,20 @@ async function initialize() {
     logout.addEventListener("click", () => { clearAuth(); location.replace("login.html"); });
     document.body.appendChild(logout);
 
-    state.devices.forEach(device => {
-    if (!Array.isArray(device.history)) {
-        device.history = [];
-    }
-});
-
-
-    // RESTORE SOUND PREFERENCE
-
+    state.devices = [];
+    state.alerts = [];
+    state.devices.forEach(device => { if (!Array.isArray(device.history)) device.history = []; });
     $("soundToggle").checked = state.soundEnabled;
-
-
-    // RESTORE THEME
-
-    setTheme(
-        localStorage.getItem(THEME_KEY) === "dark"
-    );
-
-
-    // CONNECT EVENTS
-
+    setTheme(localStorage.getItem(THEME_KEY) === "dark");
     bindEvents();
 
-    // LOAD BACKEND DEVICES
-
-    await loadBackendDevices();
-    await loadBackendSensorHistory();
-    await loadBackendAlerts();
+    try {
+        await loadBackendDevices();
+        await loadBackendSensorHistory();
+        await loadBackendAlerts();
+    } catch (error) {
+        toast(error.message || "Unable to load dashboard data.", "error");
+    }
 
     if (currentRole !== "admin") {
         const deviceSelect = $("operatorDevice");
@@ -2228,8 +2133,12 @@ async function initialize() {
             event.preventDefault();
             const message = $("operatorSubmitMessage");
             const deviceId = $("operatorDevice").value;
-            const value = Number($("operatorValue").value);
-            if (!deviceId || !Number.isFinite(value)) { message.textContent = "Choose a device and enter a valid number."; return; }
+            const rawValue = $("operatorValue").value;
+            const value = Number(rawValue);
+            if (!deviceId || rawValue.trim() === "" || !Number.isFinite(value)) {
+                message.textContent = "Choose a device and enter a valid number.";
+                return;
+            }
             try {
                 const result = await submitSensorReading(deviceId, value);
                 message.textContent = result.message + " — status: " + result.data.severity;
@@ -2237,37 +2146,17 @@ async function initialize() {
                 await loadBackendSensorHistory();
                 await loadBackendAlerts();
                 renderAll();
-            } catch (error) { message.textContent = error.message; }
+            } catch (error) {
+                message.textContent = error.message || "Could not submit reading.";
+            }
         });
     }
 
-    // RENDER DASHBOARD
-
     renderAll();
-
-
-    // SIMULATION DISABLED
-    // Real sensor readings will come from the backend API.
-
-    simulationTimer = null;
-
-
-    // SAVE DATA WHEN PAGE CLOSES
-
-    window.addEventListener(
-        "beforeunload",
-        () => {
-
-            if (simulationTimer) {
-                window.clearInterval(simulationTimer);
-            }
-
-            saveState();
-        }
-    );
-
+    window.addEventListener("beforeunload", () => {
+        if (simulationTimer) window.clearInterval(simulationTimer);
+    });
 }
-
 
 // START APPLICATION AFTER HTML LOADS
 
