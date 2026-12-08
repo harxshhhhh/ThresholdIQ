@@ -2161,6 +2161,34 @@ async function loadBackendAlerts() {
 
 async function initialize() {
 
+    if (!getAuthToken()) { location.replace("login.html"); return; }
+    let signedInUser;
+    try {
+        const authResult = await getCurrentUser();
+        signedInUser = authResult.user;
+        sessionStorage.setItem("thresholdIQUser", JSON.stringify(signedInUser));
+        currentRole = signedInUser.role.toLowerCase();
+    } catch (error) {
+        clearAuth();
+        location.replace("login.html");
+        return;
+    }
+
+    const operatorOnly = $("operatorSubmit");
+    const adminOnlySections = ["devices", "maintenance", "reports", "activity"];
+    if (currentRole !== "admin") {
+        adminOnlySections.forEach(id => { const node = $(id); if (node) node.hidden = true; });
+    } else if (operatorOnly) {
+        operatorOnly.hidden = true;
+    }
+
+    const logout = document.createElement("button");
+    logout.type = "button";
+    logout.textContent = "Sign out";
+    logout.style.cssText = "position:fixed;right:20px;top:16px;z-index:1000;padding:10px 14px;border:0;border-radius:8px;background:#4263eb;color:white;cursor:pointer";
+    logout.addEventListener("click", () => { clearAuth(); location.replace("login.html"); });
+    document.body.appendChild(logout);
+
     state.devices.forEach(device => {
     if (!Array.isArray(device.history)) {
         device.history = [];
@@ -2189,6 +2217,29 @@ async function initialize() {
     await loadBackendDevices();
     await loadBackendSensorHistory();
     await loadBackendAlerts();
+
+    if (currentRole !== "admin") {
+        const deviceSelect = $("operatorDevice");
+        if (deviceSelect) {
+            deviceSelect.innerHTML = state.devices.map(d => `<option value="${escapeHTML(d.id)}">${escapeHTML(d.name)}</option>`).join("");
+        }
+        const readingForm = $("operatorReadingForm");
+        if (readingForm) readingForm.addEventListener("submit", async event => {
+            event.preventDefault();
+            const message = $("operatorSubmitMessage");
+            const deviceId = $("operatorDevice").value;
+            const value = Number($("operatorValue").value);
+            if (!deviceId || !Number.isFinite(value)) { message.textContent = "Choose a device and enter a valid number."; return; }
+            try {
+                const result = await submitSensorReading(deviceId, value);
+                message.textContent = result.message + " — status: " + result.data.severity;
+                $("operatorValue").value = "";
+                await loadBackendSensorHistory();
+                await loadBackendAlerts();
+                renderAll();
+            } catch (error) { message.textContent = error.message; }
+        });
+    }
 
     // RENDER DASHBOARD
 
