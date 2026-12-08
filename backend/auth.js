@@ -39,6 +39,7 @@ router.post("/bootstrap-admin", async (req,res) => {
     if (!process.env.ADMIN_BOOTSTRAP_KEY || req.get("x-admin-bootstrap-key") !== process.env.ADMIN_BOOTSTRAP_KEY) return res.status(403).json({success:false,message:"Invalid bootstrap key"});
     const {name,email,password}=req.body;
     if (!name || !email || typeof password!=="string" || password.length<8) return res.status(400).json({success:false,message:"Name, email and password (minimum 8 characters) are required"});
+    if (await User.exists({role:"ADMIN"})) return res.status(409).json({success:false,message:"An administrator has already been bootstrapped"});
     const normalized=String(email).trim().toLowerCase();
     if (await User.exists({email:normalized})) return res.status(409).json({success:false,message:"Email already registered"});
     const user=await User.create({name:String(name).trim(),email:normalized,password:await bcrypt.hash(password,12),role:"ADMIN"});
