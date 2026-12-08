@@ -293,6 +293,18 @@
 
 
             <!-- LIVE MONITORING -->
+            <section class="panel-section" id="operatorSubmit">
+                <div class="section-heading"><div><p class="eyebrow">OPERATOR WORKSPACE</p><h2>Submit monitored value</h2><p class="muted">Values are checked against the ADMIN-configured threshold stored in MongoDB.</p></div></div>
+                <div class="panel">
+                    <form id="operatorReadingForm" class="maintenance-form">
+                        <div class="field"><label for="operatorDevice">Device</label><select id="operatorDevice" required></select></div>
+                        <div class="field"><label for="operatorValue">Numeric value</label><input id="operatorValue" type="number" step="any" required></div>
+                        <button class="primary-button" type="submit">Submit reading</button>
+                    </form>
+                    <p class="small-note" id="operatorSubmitMessage" role="status"></p>
+                </div>
+            </section>
+
             <section class="panel-section" id="monitoring">
 
                 <div class="section-heading">
