@@ -20,7 +20,7 @@ exports.receiveSensorData = async (req,res) => {
     const severity=calculateSeverity(value,device.min,device.max);
     device.lastValue=value; device.lastSeen=new Date(); await device.save();
     const reading=await Sensor.create({deviceId:device.deviceId,value,unit:device.unit,severity,submittedBy:req.user._id});
-    let alert=await Alert.findOne({deviceId:device.deviceId,status:{$in:["active","acknowledged"]}});
+    let alert=await Alert.findOne({deviceId:device.deviceId,createdBy:req.user._id,status:{$in:["active","acknowledged"]}});
     if (severity==="normal") {
       if (alert) { alert.status="resolved"; alert.resolvedAt=new Date(); await alert.save(); }
     } else if (alert) {
