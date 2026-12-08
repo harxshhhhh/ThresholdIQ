@@ -1,3 +1,4 @@
+
 /* ThresholdIQ dashboard logic - browser-local demonstration */
 
 "use strict";
@@ -1168,29 +1169,60 @@ function renderActivity() {
 
 
 // ADD NEW DEVICE USING THE DATABASE API
+
 async function handleDeviceSubmit(event) {
     event.preventDefault();
+
     const name = $("deviceName").value.trim();
     const type = $("deviceType").value.trim();
     const unit = $("deviceUnit").value.trim();
     const min = Number($("deviceMin").value);
     const max = Number($("deviceMax").value);
-    if (!name || !type || !unit || !Number.isFinite(min) || !Number.isFinite(max) || max <= min) {
-        toast("Enter valid device details. Maximum must be greater than minimum.", "error");
+
+    if (
+        !name ||
+        !type ||
+        !unit ||
+        !Number.isFinite(min) ||
+        !Number.isFinite(max) ||
+        max <= min
+    ) {
+        toast(
+            "Enter valid device details. Maximum must be greater than minimum.",
+            "error"
+        );
         return;
     }
-    const deviceId = name.toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-|-$/g, "") + "-" + Date.now().toString(36).toUpperCase();
+
+    const deviceId =
+        name.toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-|-$/g, "") +
+        "-" +
+        Date.now().toString(36).toUpperCase();
+
     try {
-        await registerDevice({ deviceId, name, type, unit, min, max });
+        await registerDevice({
+            deviceId,
+            name,
+            type,
+            unit,
+            min,
+            max
+        });
+
         $("deviceForm").reset();
+
         await loadBackendDevices();
         await loadBackendSensorHistory();
+
         renderAll();
+
         toast("Device saved to MongoDB.", "success");
+
     } catch (error) {
         toast(error.message || "Could not register device.", "error");
     }
 }
+
 
 // OPEN THRESHOLD EDITOR
 
@@ -1210,28 +1242,49 @@ function openThresholdEditor(id) {
 
 
 // SAVE UPDATED THRESHOLDS TO THE DATABASE
+
 async function saveThresholds(event) {
     event.preventDefault();
-    const device = state.devices.find(d => d.id === $("editDeviceId").value);
+
+    const device = state.devices.find(
+        d => d.id === $("editDeviceId").value
+    );
+
     if (!device) return;
+
     const min = Number($("editMin").value);
     const max = Number($("editMax").value);
-    if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min) {
-        toast("Maximum threshold must be greater than minimum.", "error");
+
+    if (
+        !Number.isFinite(min) ||
+        !Number.isFinite(max) ||
+        max <= min
+    ) {
+        toast(
+            "Maximum threshold must be greater than minimum.",
+            "error"
+        );
         return;
     }
+
     try {
         await updateDeviceThresholds(device.id, min, max);
+
         $("thresholdModal").hidden = true;
+
         await loadBackendDevices();
         await loadBackendSensorHistory();
         await loadBackendAlerts();
+
         renderAll();
+
         toast("Thresholds updated in MongoDB.", "success");
+
     } catch (error) {
         toast(error.message || "Could not update thresholds.", "error");
     }
 }
+
 
 // HANDLE DEVICE AND ALERT TABLE ACTIONS
 
@@ -1265,59 +1318,61 @@ async function handleTableClick(event) {
 
         try {
             await deleteDevice(id);
+
             await loadBackendDevices();
             await loadBackendSensorHistory();
+
             renderAll();
+
             toast("Device deleted from MongoDB.", "success");
+
         } catch (error) {
             toast(error.message || "Could not delete device.", "error");
         }
     }
 
+    if (
+        action === "ack-alert" ||
+        action === "resolve-alert"
+    ) {
+        const alert = state.alerts.find(a => a.id === id);
 
-if (
-    action === "ack-alert" ||
-    action === "resolve-alert"
-) {
-    const alert = state.alerts.find(a => a.id === id);
-
-    if (!alert) {
-        return;
-    }
-
-    try {
-        if (action === "ack-alert") {
-            await acknowledgeAlert(id);
-            alert.status = "acknowledged";
-        } else {
-            await resolveAlert(id);
-            alert.status = "resolved";
-            alert.resolvedAt = Date.now();
+        if (!alert) {
+            return;
         }
 
-        logActivity(
-            action === "ack-alert"
-                ? "Alert acknowledged"
-                : "Alert resolved",
-            `${alert.deviceName} ${statusText(alert.severity).toLowerCase()} alert.`
-        );
+        try {
+            if (action === "ack-alert") {
+                await acknowledgeAlert(id);
+                alert.status = "acknowledged";
+            } else {
+                await resolveAlert(id);
+                alert.status = "resolved";
+                alert.resolvedAt = Date.now();
+            }
 
-        renderAll();
+            logActivity(
+                action === "ack-alert"
+                    ? "Alert acknowledged"
+                    : "Alert resolved",
+                `${alert.deviceName} ${statusText(alert.severity).toLowerCase()} alert.`
+            );
 
-        toast(
-            action === "ack-alert"
-                ? "Alert acknowledged and saved."
-                : "Alert resolved and saved.",
-            "success"
-        );
+            renderAll();
 
-    } catch (error) {
-        console.error("Alert update failed:", error);
-        toast(error.message || "Could not update alert.", "error");
+            toast(
+                action === "ack-alert"
+                    ? "Alert acknowledged and saved."
+                    : "Alert resolved and saved.",
+                "success"
+            );
+
+        } catch (error) {
+            console.error("Alert update failed:", error);
+            toast(error.message || "Could not update alert.", "error");
+        }
     }
 }
-}
-    
 
 
 // CREATE MAINTENANCE REQUEST
@@ -1967,7 +2022,7 @@ function bindEvents() {
 }
 
 
- // LOAD REAL DEVICES FROM MONGODB
+// LOAD REAL DEVICES FROM MONGODB
 
 async function loadBackendDevices() {
     try {
@@ -2075,90 +2130,212 @@ async function loadBackendAlerts() {
 
 
 // INITIALIZE APPLICATION
+
 async function initialize() {
-    if (!getAuthToken()) { location.replace("login.html"); return; }
+
+    // Check authentication token
+    if (!getAuthToken()) {
+        location.replace("login.html");
+        return;
+    }
+
     let signedInUser;
+
     try {
         const authResult = await getCurrentUser();
+
         signedInUser = authResult.user;
-        sessionStorage.setItem("thresholdIQUser", JSON.stringify(signedInUser));
+
+        sessionStorage.setItem(
+            "thresholdIQUser",
+            JSON.stringify(signedInUser)
+        );
+
         currentRole = signedInUser.role.toLowerCase();
+
+        // Apply authenticated user details
+        $("roleGreeting").textContent =
+            currentRole === "admin" ? "Administrator" : "Operator";
+
+        document.body.dataset.role = currentRole;
+
+        const roleSelect = $("roleSelect");
+
+        if (roleSelect) {
+            roleSelect.value = currentRole;
+            roleSelect.disabled = true;
+        }
+
     } catch (error) {
         clearAuth();
         location.replace("login.html");
         return;
     }
 
-    $("roleGreeting").textContent = currentRole === "admin" ? "Administrator" : "Operator";
-    document.body.dataset.role = currentRole;
+
+    // ROLE-BASED ACCESS AND VISIBILITY
+
     const roleControl = document.querySelector(".role-control");
-    if (roleControl) roleControl.hidden = true;
-    const adminOnlySections = ["devices", "maintenance", "reports", "activity"];
+
+    if (roleControl) {
+        roleControl.hidden = true;
+    }
+
+    const adminOnlySections = [
+        "devices",
+        "maintenance",
+        "reports",
+        "activity"
+    ];
+
+    // Show administrator sections only to administrators
     adminOnlySections.forEach(id => {
         const node = $(id);
-        if (node) node.hidden = currentRole !== "admin";
-        const navLink = document.querySelector(`.nav-link[href="#${id}"]`);
-        if (navLink) navLink.hidden = currentRole !== "admin";
+
+        if (node) {
+            node.hidden = currentRole !== "admin";
+        }
+
+        const navLink = document.querySelector(
+            `.nav-link[href="#${id}"]`
+        );
+
+        if (navLink) {
+            navLink.hidden = currentRole !== "admin";
+        }
     });
+
+    // Show operator submission only to operators
     const operatorOnly = $("operatorSubmit");
-    if (operatorOnly) operatorOnly.hidden = currentRole === "admin";
+
+    if (operatorOnly) {
+        operatorOnly.hidden = currentRole !== "operator";
+    }
+
+
+    // SIGN OUT BUTTON
 
     const logout = document.createElement("button");
+
     logout.type = "button";
     logout.textContent = "Sign out";
-    logout.style.cssText = "position:fixed;right:20px;top:16px;z-index:1000;padding:10px 14px;border:0;border-radius:8px;background:#4263eb;color:white;cursor:pointer";
-    logout.addEventListener("click", () => { clearAuth(); location.replace("login.html"); });
+
+    logout.style.cssText =
+        "position:fixed;right:20px;top:16px;z-index:1000;padding:10px 14px;border:0;border-radius:8px;background:#4263eb;color:white;cursor:pointer";
+
+    logout.addEventListener("click", () => {
+        clearAuth();
+        location.replace("login.html");
+    });
+
     document.body.appendChild(logout);
+
+
+    // RESET DASHBOARD DATA BEFORE LOADING DATABASE DATA
 
     state.devices = [];
     state.alerts = [];
-    state.devices.forEach(device => { if (!Array.isArray(device.history)) device.history = []; });
+
+    state.devices.forEach(device => {
+        if (!Array.isArray(device.history)) {
+            device.history = [];
+        }
+    });
+
     $("soundToggle").checked = state.soundEnabled;
+
     setTheme(localStorage.getItem(THEME_KEY) === "dark");
+
     bindEvents();
+
+
+    // LOAD DATABASE DATA
 
     try {
         await loadBackendDevices();
         await loadBackendSensorHistory();
         await loadBackendAlerts();
+
     } catch (error) {
-        toast(error.message || "Unable to load dashboard data.", "error");
+        toast(
+            error.message || "Unable to load dashboard data.",
+            "error"
+        );
     }
+
+
+    // OPERATOR SENSOR SUBMISSION
 
     if (currentRole !== "admin") {
+
         const deviceSelect = $("operatorDevice");
+
         if (deviceSelect) {
-            deviceSelect.innerHTML = state.devices.map(d => `<option value="${escapeHTML(d.id)}">${escapeHTML(d.name)}</option>`).join("");
+            deviceSelect.innerHTML = state.devices.map(d =>
+                `<option value="${escapeHTML(d.id)}">${escapeHTML(d.name)}</option>`
+            ).join("");
         }
+
         const readingForm = $("operatorReadingForm");
-        if (readingForm) readingForm.addEventListener("submit", async event => {
-            event.preventDefault();
-            const message = $("operatorSubmitMessage");
-            const deviceId = $("operatorDevice").value;
-            const rawValue = $("operatorValue").value;
-            const value = Number(rawValue);
-            if (!deviceId || rawValue.trim() === "" || !Number.isFinite(value)) {
-                message.textContent = "Choose a device and enter a valid number.";
-                return;
-            }
-            try {
-                const result = await submitSensorReading(deviceId, value);
-                message.textContent = result.message + " — status: " + result.data.severity;
-                $("operatorValue").value = "";
-                await loadBackendSensorHistory();
-                await loadBackendAlerts();
-                renderAll();
-            } catch (error) {
-                message.textContent = error.message || "Could not submit reading.";
-            }
-        });
+
+        if (readingForm) {
+            readingForm.addEventListener("submit", async event => {
+
+                event.preventDefault();
+
+                const message = $("operatorSubmitMessage");
+
+                const deviceId = $("operatorDevice").value;
+                const rawValue = $("operatorValue").value;
+                const value = Number(rawValue);
+
+                if (
+                    !deviceId ||
+                    rawValue.trim() === "" ||
+                    !Number.isFinite(value)
+                ) {
+                    message.textContent =
+                        "Choose a device and enter a valid number.";
+
+                    return;
+                }
+
+                try {
+                    const result = await submitSensorReading(
+                        deviceId,
+                        value
+                    );
+
+                    message.textContent =
+                        result.message + " — status: " + result.data.severity;
+
+                    $("operatorValue").value = "";
+
+                    await loadBackendSensorHistory();
+                    await loadBackendAlerts();
+
+                    renderAll();
+
+                } catch (error) {
+                    message.textContent =
+                        error.message || "Could not submit reading.";
+                }
+            });
+        }
     }
 
+
+    // FINAL DASHBOARD RENDER
+
     renderAll();
+
     window.addEventListener("beforeunload", () => {
-        if (simulationTimer) window.clearInterval(simulationTimer);
+        if (simulationTimer) {
+            window.clearInterval(simulationTimer);
+        }
     });
 }
+
 
 // START APPLICATION AFTER HTML LOADS
 
