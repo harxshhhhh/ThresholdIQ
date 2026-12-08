@@ -2097,6 +2097,8 @@ async function initialize() {
     adminOnlySections.forEach(id => {
         const node = $(id);
         if (node) node.hidden = currentRole !== "admin";
+        const navLink = document.querySelector(`.nav-link[href="#${id}"]`);
+        if (navLink) navLink.hidden = currentRole !== "admin";
     });
     const operatorOnly = $("operatorSubmit");
     if (operatorOnly) operatorOnly.hidden = currentRole === "admin";
