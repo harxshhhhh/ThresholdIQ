@@ -1415,3 +1415,6 @@ body.dark .toolbar select {
     }
 
 }
+
+/* Respect role-based and dialog visibility toggles. */
+[hidden] { display: none !important; }
